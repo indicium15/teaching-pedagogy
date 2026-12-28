@@ -1,6 +1,7 @@
 from flask import Flask, render_template, request, jsonify, send_file, Response
 import pandas as pd, io, base64
 from datetime import datetime
+from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -17,21 +18,18 @@ app.config['MAX_CONTENT_LENGTH'] = 5 * 1024 * 1024  # caps uploads (a full lesso
 @app.errorhandler(413)
 def too_large(e):
     return jsonify({"error": "The file is too large (max 5 MB)."}), 413
-# load your trained RF
-# PythonAnywhere dev
-loaded_rf = joblib.load("/home/jkomar/kto/teaching-pedagogy/decision_tree/NLP_RFtrained.joblib")
-with open("/home/jkomar/kto/teaching-pedagogy/decision_tree/rf_features.txt") as f:
+# load your trained RF (paths are relative to this file, so any checkout works)
+MODEL_DIR = Path(__file__).resolve().parent / "decision_tree"
+loaded_rf = joblib.load(MODEL_DIR / "NLP_RFtrained.joblib")
+with open(MODEL_DIR / "rf_features.txt") as f:
     RF_FEATURES = [line.strip() for line in f]
 
-# Local Dev
-# loaded_rf = joblib.load("./decision_tree/NLP_RFtrained.joblib")
-# with open("./decision_tree/rf_features.txt") as f:
-#     RF_FEATURES = [line.strip() for line in f]
-
+# Gymnastics display names. The order must match rf_features.txt, which keeps the
+# original KTO names the model was trained with.
 EVENTS = [
-  "Isolated technical skill practice","Game representative skill","Modified game",
-  "Small sided game","Regular play","Repetitive task","Room for variability",
-  "Infusion of space variability","Infusion of player variability","Infusion of equipment variability",
+  "Isolated technical skill practice","Representative practice","Modified practice",
+  "Base sequence","Regular practice","Repetitive task","Room for variability",
+  "Infusion of space variability","Infusion of pupil variability","Infusion of equipment variability",
   "Prescriptive instruction","Use of analogy","Movement forms",
   "Movement outcomes/effects","Oral promotion of variability",
   "Prescriptive feedback","Feedback via analogy","Feedback on movement forms",
@@ -39,13 +37,22 @@ EVENTS = [
 ]
 
 ABBREV = {
-  "Isolated technical skill practice":"IT","Game representative skill":"GRS","Modified game":"MG",
-  "Small sided game":"SSG","Regular play":"RP","Repetitive task":"REP","Room for variability":"RFV",
-  "Infusion of space variability":"ISV","Infusion of player variability":"IPV","Infusion of equipment variability":"IEV",
+  "Isolated technical skill practice":"IT","Representative practice":"RPP","Modified practice":"MP",
+  "Base sequence":"BSQ","Regular practice":"RGP","Repetitive task":"REP","Room for variability":"RFV",
+  "Infusion of space variability":"ISV","Infusion of pupil variability":"IPV","Infusion of equipment variability":"IEV",
   "Prescriptive instruction":"PSI","Use of analogy":"ANA","Movement forms":"MF",
   "Movement outcomes/effects":"MOE","Oral promotion of variability":"OPV",
   "Prescriptive feedback":"PF","Feedback via analogy":"FvA","Feedback on movement forms":"FMF",
   "Feedback on movement outcomes/effects":"FMO","Feedback on variability":"FoV"
+}
+
+# Original KTO names, still accepted when uploading files from the KTO site
+KTO_NAMES = {
+  "Game representative skill":"Representative practice",
+  "Modified game":"Modified practice",
+  "Small sided game":"Base sequence",
+  "Regular play":"Regular practice",
+  "Infusion of player variability":"Infusion of pupil variability",
 }
 
 @app.route('/')
@@ -244,6 +251,7 @@ def upload_csv():
 
     # Match headers ignoring case and surrounding spaces
     canonical = {name.lower(): name for name in ['time'] + EVENTS}
+    canonical.update({old.lower(): new for old, new in KTO_NAMES.items()})
     df.columns = [canonical.get(str(c).strip().lower(), str(c).strip()) for c in df.columns]
     if 'time' not in df.columns:
         df['time'] = None
@@ -416,5 +424,11 @@ def download_pdf():
         }
     )
 
+# PythonAnywhere: copy these lines, uncommented, into the site's WSGI file (Web tab)
+# import sys
+# sys.path.insert(0, "/home/jkomar/kto-gym")
+# from flask_app import app as application
+
+# Local Dev: python flask_app.py
 if __name__=='__main__':
     app.run(debug=True)
